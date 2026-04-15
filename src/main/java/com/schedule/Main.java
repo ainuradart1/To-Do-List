@@ -1,61 +1,58 @@
 package com.schedule;
 
 import javax.swing.*;
+import javax.swing.event.DocumentEvent;
+import javax.swing.event.DocumentListener;
 import java.awt.*;
 import java.awt.event.*;
 import java.io.*;
+import java.util.ArrayList;
 
 public class Main {
 
     private DefaultListModel<String> model;
+    private DefaultListModel<String> filteredModel;
     private JList<String> taskList;
     private JTextField inputField;
     private JTextField deadlineField;
+    private JTextField searchField;
     private int taskCount = 1;
 
     private final String FILE_NAME = "tasks.txt";
 
     private Color bgColor = new Color(255, 240, 245);
     private Color buttonColor = new Color(255, 182, 193);
-    private Color textColor = new Color(80, 80, 80);
 
     public Main() {
         JFrame frame = new JFrame("To-Do List 💖");
-        frame.setSize(450, 600);
+        frame.setSize(450, 650);
         frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
         frame.setLayout(new BorderLayout());
         frame.getContentPane().setBackground(bgColor);
 
         inputField = new JTextField();
-        inputField.setFont(new Font("Arial", Font.PLAIN, 14));
-
         deadlineField = new JTextField();
-        deadlineField.setFont(new Font("Arial", Font.PLAIN, 14));
-        deadlineField.setToolTipText("Дедлайн (например: 20.04)");
-
-        inputField.addActionListener(e -> addTask());
+        searchField = new JTextField();
 
         JButton addButton = createButton("Добавить");
         addButton.addActionListener(e -> addTask());
 
-        JPanel topPanel = new JPanel(new GridLayout(2, 2, 5, 5));
+        JPanel topPanel = new JPanel(new GridLayout(3, 2, 5, 5));
         topPanel.setBackground(bgColor);
         topPanel.setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
         topPanel.add(new JLabel("Задача:"));
         topPanel.add(inputField);
         topPanel.add(new JLabel("Дедлайн:"));
         topPanel.add(deadlineField);
-
-        JPanel addPanel = new JPanel(new BorderLayout());
-        addPanel.setBackground(bgColor);
-        addPanel.add(topPanel, BorderLayout.CENTER);
-        addPanel.add(addButton, BorderLayout.SOUTH);
+        topPanel.add(new JLabel("Поиск:"));
+        topPanel.add(searchField);
 
         model = new DefaultListModel<>();
-        taskList = new JList<>(model);
-        taskList.setFont(new Font("Arial", Font.PLAIN, 14));
+        filteredModel = new DefaultListModel<>();
+        taskList = new JList<>(filteredModel);
 
         JScrollPane scrollPane = new JScrollPane(taskList);
+
         JButton doneButton = createButton("✔ Выполнено");
         doneButton.addActionListener(e -> markDone());
 
@@ -72,11 +69,19 @@ public class Main {
         bottomPanel.add(deleteButton);
         bottomPanel.add(clearButton);
 
-        frame.add(addPanel, BorderLayout.NORTH);
+        frame.add(topPanel, BorderLayout.NORTH);
         frame.add(scrollPane, BorderLayout.CENTER);
+        frame.add(addButton, BorderLayout.WEST);
         frame.add(bottomPanel, BorderLayout.SOUTH);
 
+        searchField.getDocument().addDocumentListener(new DocumentListener() {
+            public void insertUpdate(DocumentEvent e) { filter(); }
+            public void removeUpdate(DocumentEvent e) { filter(); }
+            public void changedUpdate(DocumentEvent e) { filter(); }
+        });
+
         loadTasks();
+        filter();
 
         frame.addWindowListener(new WindowAdapter() {
             public void windowClosing(WindowEvent e) {
@@ -101,47 +106,59 @@ public class Main {
 
         if (!task.isEmpty()) {
             String fullTask = taskCount + ". " + task;
-
-            if (!deadline.isEmpty()) {
-                fullTask += " (до " + deadline + ")";
-            }
-
+            if (!deadline.isEmpty()) fullTask += " (до " + deadline + ")";
             model.addElement(fullTask);
             taskCount++;
             inputField.setText("");
             deadlineField.setText("");
-        } else {
-            JOptionPane.showMessageDialog(null, "Введите задачу!");
+            filter();
         }
     }
 
     private void markDone() {
         int index = taskList.getSelectedIndex();
-
         if (index != -1) {
-            String task = model.get(index);
-
-            if (!task.startsWith("✔")) {
-                model.set(index, "✔ " + task);
+            String value = filteredModel.get(index);
+            for (int i = 0; i < model.size(); i++) {
+                if (model.get(i).equals(value) && !value.startsWith("✔")) {
+                    model.set(i, "✔ " + value);
+                    break;
+                }
             }
-        } else {
-            JOptionPane.showMessageDialog(null, "Выберите задачу!");
+            filter();
         }
     }
 
     private void deleteTask() {
         int index = taskList.getSelectedIndex();
-
         if (index != -1) {
-            model.remove(index);
-        } else {
-            JOptionPane.showMessageDialog(null, "Выберите задачу!");
+            String value = filteredModel.get(index);
+            for (int i = 0; i < model.size(); i++) {
+                if (model.get(i).equals(value)) {
+                    model.remove(i);
+                    break;
+                }
+            }
+            filter();
         }
     }
 
     private void clearAll() {
         model.clear();
         taskCount = 1;
+        filter();
+    }
+
+    private void filter() {
+        String text = searchField.getText().toLowerCase();
+        filteredModel.clear();
+
+        for (int i = 0; i < model.size(); i++) {
+            String task = model.get(i).toLowerCase();
+            if (task.contains(text)) {
+                filteredModel.addElement(model.get(i));
+            }
+        }
     }
 
     private void saveTasks() {
@@ -157,7 +174,6 @@ public class Main {
 
     private void loadTasks() {
         File file = new File(FILE_NAME);
-
         if (!file.exists()) return;
 
         try (BufferedReader reader = new BufferedReader(new FileReader(file))) {
@@ -166,14 +182,12 @@ public class Main {
 
             while ((line = reader.readLine()) != null) {
                 model.addElement(line);
-
                 String num = line.replaceAll("[^0-9]", "");
                 if (!num.isEmpty()) {
                     int n = Integer.parseInt(num);
                     if (n > max) max = n;
                 }
             }
-
             taskCount = max + 1;
 
         } catch (IOException e) {
